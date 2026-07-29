@@ -12,8 +12,6 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// DNS Proxy AIDL header.
-
 #pragma once
 
 #include <cstdint>
@@ -22,7 +20,6 @@
 #include <mutex>
 #include <vector>
 
-#include "DnsResolver.h"
 #include "rust/cxx.h"
 
 namespace android {
@@ -36,8 +33,10 @@ using DnsMarkCallback = std::function<uint32_t(uint32_t netId, uint32_t uid)>;
 using NameServersCallback =
         std::function<std::unique_ptr<std::vector<std::string>>(uint32_t netId)>;
 
-struct DnsProxyServer;
+struct OpaqueServer;
 
+// Thread-safety: The Rust DnsProxyServer implementation is both Send and Sync and should thus be
+// safe to be accessed from multiple threads.
 class DnsProxy {
   public:
     // Default constructor depending on DnsResolver global variables.
@@ -47,12 +46,11 @@ class DnsProxy {
     DnsProxy(DnsProxy const&) = delete;
     void operator=(DnsProxy const&) = delete;
 
-    void configureDnsProxy(uint32_t upstreamNetId, uint32_t uid, uint32_t downstreamIfIndex,
-                           uint16_t downstreamPort);
-    void stopDnsProxy(uint32_t downstreamIfIndex, uint16_t downstreamPort);
+    int configureDnsForwarding(uint32_t ifindex, uint32_t netid, uint32_t uid);
+    int stopDnsForwarding(uint32_t ifindex);
 
   private:
-    rust::Box<DnsProxyServer> mServer;
+    rust::Box<OpaqueServer> mServer;
 };
 }  // namespace dns_proxy_ffi
 }  // namespace net

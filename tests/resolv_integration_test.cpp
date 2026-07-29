@@ -60,7 +60,7 @@
 #include <android/binder_manager.h>
 #include <android/binder_process.h>
 #include <bpf/BpfUtils.h>
-#include <util.h>  // getApiLevel
+#include <util.h>
 #include "Experiments.h"
 #include "NetdClient.h"
 #include "ResolverStats.h"
@@ -79,14 +79,6 @@
 
 using ::testing::IsNull;
 using ::testing::NotNull;
-
-// This mainline module test still needs to be able to run on pre-S devices,
-// and thus may run across pre-4.9 non-eBPF capable devices like the Pixel 2.
-#define SKIP_IF_BPF_NOT_SUPPORTED                           \
-    do {                                                    \
-        if (!android::bpf::isAtLeastKernelVersion(4, 9, 0)) \
-            GTEST_SKIP() << "Skip: bpf is not supported.";  \
-    } while (0)
 
 // Valid VPN netId range is 100 ~ 65535
 constexpr int TEST_VPN_NETID = 65502;
@@ -265,7 +257,7 @@ class ResolverTest : public NetNativeTestBase {
     }
 
     void DumpResolverService() {
-        unique_fd fd(open("/dev/null", O_WRONLY));
+        unique_fd fd(open("/dev/null", O_WRONLY | O_CLOEXEC));
         EXPECT_EQ(mDnsClient.resolvService()->dump(fd, nullptr, 0), 0);
 
         const char* querylogCmd[] = {"querylog"};  // Keep it sync with DnsQueryLog::DUMP_KEYWORD.
@@ -4664,7 +4656,6 @@ TEST_F(ResolverTest, getDnsNetId) {
 }
 
 TEST_F(ResolverTest, BlockDnsQueryWithUidRule) {
-    SKIP_IF_BPF_NOT_SUPPORTED;
     constexpr char listen_addr1[] = "127.0.0.4";
     constexpr char listen_addr2[] = "::1";
     constexpr char host_name[] = "howdy.example.com.";
@@ -4704,7 +4695,6 @@ TEST_F(ResolverTest, BlockDnsQueryWithUidRule) {
 }
 
 TEST_F(ResolverTest, GetAddrinfo_BlockDnsQueryWithUidRule) {
-    SKIP_IF_BPF_NOT_SUPPORTED;
     constexpr char listen_addr1[] = "127.0.0.4";
     constexpr char listen_addr2[] = "::1";
     constexpr char host_name[] = "howdy.example.com.";
@@ -4726,9 +4716,9 @@ TEST_F(ResolverTest, GetAddrinfo_BlockDnsQueryWithUidRule) {
         const char* hname;
         const int expectedErrorCode;
     } kTestData[] = {
-            {host_name, (isAtLeastT() && fs::exists(DNS_HELPER)) ? EAI_FAIL : EAI_NODATA},
+            {host_name, isAtLeastT() ? EAI_FAIL : EAI_NODATA},
             // To test the query with search domain.
-            {"howdy", (isAtLeastT() && fs::exists(DNS_HELPER)) ? EAI_FAIL : EAI_AGAIN},
+            {"howdy", isAtLeastT() ? EAI_FAIL : EAI_AGAIN},
     };
 
     INetd* netdService = mDnsClient.netdService();
@@ -4745,7 +4735,6 @@ TEST_F(ResolverTest, GetAddrinfo_BlockDnsQueryWithUidRule) {
 }
 
 TEST_F(ResolverTest, EnforceDnsUid) {
-    SKIP_IF_BPF_NOT_SUPPORTED;
     constexpr char listen_addr1[] = "127.0.0.4";
     constexpr char listen_addr2[] = "::1";
     constexpr char host_name[] = "howdy.example.com.";
@@ -6456,7 +6445,6 @@ TEST_F(ResolverTest, GetAddrInfoParallelLookupSleepTime) {
 }
 
 TEST_F(ResolverTest, BlockDnsQueryUidDoesNotLeadToBadServer) {
-    SKIP_IF_BPF_NOT_SUPPORTED;
     constexpr char listen_addr1[] = "127.0.0.4";
     constexpr char listen_addr2[] = "::1";
     test::DNSResponder dns1(listen_addr1);
@@ -8255,7 +8243,6 @@ TEST_F(ResolverMultinetworkTest, OneCachePerNetwork) {
 }
 
 TEST_F(ResolverMultinetworkTest, DnsWithVpn) {
-    SKIP_IF_BPF_NOT_SUPPORTED;
     SKIP_IF_REMOTE_VERSION_LESS_THAN(mDnsClient.resolvService(), 4);
     constexpr char host_name[] = "ohayou.example.com.";
     constexpr char ipv4_addr[] = "192.0.2.0";
@@ -8937,12 +8924,7 @@ TEST_F(ResolverMultinetworkTest, UidAllowedNetworks) {
 // DNS:  | 192.168.0.2(fake neighbor)         N.A.      |          | 192.168.2.101(fake responder) |
 TEST_F(ResolverMultinetworkTest, TetheringDnsForwardingTest) {
     SKIP_IF_REMOTE_VERSION_LESS_THAN(mDnsClient.resolvService(), 17);
-    // b/433358124: DNS proxy works only on Baklava (API level 36) or later due to NET_BIND_SERVICE
-    // privilege requirement.
-    if (getApiLevel() <= 35) {
-        GTEST_SKIP() << "Skipping test on V or earlier builds.";
-    }
-    constexpr int16_t DNS_PORT = 53;
+
     /*
      * Tethering downstream always support IPV4, and may support IPV6 if the upstream supports it.
      * Therefore, the following connectivity pairs are possible:

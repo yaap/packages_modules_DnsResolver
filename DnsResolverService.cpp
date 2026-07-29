@@ -37,11 +37,10 @@
 
 using aidl::android::net::ResolverOptionsParcel;
 using aidl::android::net::ResolverParamsParcel;
+using aidl::android::net::resolv::aidl::DnsForwardingParamsParcel;
 using android::base::Join;
 using android::netdutils::DumpWriter;
 using android::netdutils::IPPrefix;
-
-constexpr uint16_t DNS_PORT = 53;
 
 namespace android {
 namespace net {
@@ -154,10 +153,6 @@ binder_status_t DnsResolverService::dump(int fd, const char** args, uint32_t num
         const std::vector<const char*>& permissions) {
     // TODO: Remove callback and move this to unnamed namespace after libbiner_ndk supports
     // check_permission.
-    if (!gResNetdCallbacks.check_calling_permission) {
-        return ::ndk::ScopedAStatus(AStatus_fromExceptionCodeWithMessage(
-                EX_NULL_POINTER, "check_calling_permission is null"));
-    }
     pid_t pid = AIBinder_getCallingPid();
     uid_t uid = AIBinder_getCallingUid();
 
@@ -322,18 +317,18 @@ binder_status_t DnsResolverService::dump(int fd, const char** args, uint32_t num
 }
 
 ::ndk::ScopedAStatus DnsResolverService::setDnsForwarding(
-        int32_t downstreamIfIndex,
-        const std::optional<aidl::android::net::resolv::aidl::DnsForwardingParamsParcel>&
-                forwardingParams) {
+        int32_t ifindex, const std::optional<DnsForwardingParamsParcel>& forwardingParams) {
     ENFORCE_NETWORK_STACK_PERMISSIONS();
+
+    int res;
     if (forwardingParams.has_value()) {
-        mDnsProxy.configureDnsProxy(forwardingParams.value().netId, forwardingParams.value().uid,
-                                    downstreamIfIndex, DNS_PORT);
+        const auto& params = forwardingParams.value();
+        res = gDnsResolv->resolverCtrl.configureDnsForwarding(ifindex, params.netId, params.uid);
     } else {
-        mDnsProxy.stopDnsProxy(downstreamIfIndex, DNS_PORT);
+        res = gDnsResolv->resolverCtrl.stopDnsForwarding(ifindex);
     }
 
-    return ::ndk::ScopedAStatus(AStatus_newOk());
+    return statusFromErrcode(res);
 }
 
 }  // namespace net

@@ -44,6 +44,7 @@ rust_defaults {
         "libcxx",
         "libanyhow",
         "libbytes",
+        "libcommand_fds",
         "libfutures",
         "liblog_rust",
         "libnix",
@@ -55,6 +56,8 @@ rust_defaults {
         "libbase64_rust",
         "liblibc",
         "libring",
+        "libresolvrs_utils",
+        "libstatic_assertions",
         "libstatslog_dns_resolver_rust",
         "liburl",
     ],
@@ -73,12 +76,28 @@ rust_ffi_static {
         "libcxx",
         "libquiche",
     ],
-    shared_libs: [
-        "libcrypto",
-        "libssl",
+    apex_available: ["com.android.tethering"],
+    min_sdk_version: "apex_inherit",
+}
+
+cc_defaults {
+    name: "libresolvrs_ffi_defaults",
+    static_libs: ["libresolvrs_ffi"],
+    generated_headers: [
+        "cxx-bridge-header",
+        "libdns_proxy_cxx_bridge_header",
     ],
-    apex_available: ["com.android.resolv"],
-    min_sdk_version: "30",
+    generated_sources: ["libdns_proxy_cxx_bridge_source"],
+}
+
+cc_defaults {
+    name: "libresolvrs_test_ffi_defaults",
+    static_libs: ["libresolvrs_ffi"],
+    generated_headers: [
+        "cxx-bridge-header",
+        "libdns_proxy_cxx_bridge_header",
+    ],
+    generated_sources: ["libdns_proxy_cxx_bridge_source"],
 }
 
 rust_ffi_static {
@@ -95,9 +114,9 @@ rust_ffi_static {
     ],
     apex_available: [
         "apex_available:platform",
-        "com.android.resolv",
+        "com.android.tethering",
     ],
-    min_sdk_version: "30",
+    min_sdk_version: "apex_inherit",
 }
 
 rust_test {
@@ -110,5 +129,5 @@ rust_test {
         "libmockall",
     ],
     shared_libs: ["libc++"],
-    min_sdk_version: "30",
+    min_sdk_version: "apex_inherit",
 }

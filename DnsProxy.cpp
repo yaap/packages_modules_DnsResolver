@@ -12,9 +12,12 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#include "DnsProxy.h"
 #include <cstdint>
 #include <memory>
+#include <sys/system_properties.h>
+
+#include "bpf/KernelUtils.h"
+#include "DnsProxy.h"
 #include "DnsResolver.h"
 #include "dns_proxy_cxx_bridge.rs.h"
 #include "include/netd_resolv/resolv.h"
@@ -61,22 +64,31 @@ NameServersCallback makeNameServersCallback(DnsResolver& dnsResolv) {
     return [&dnsResolv](uint32_t netId) { return getNameServers(dnsResolv, netId); };
 }
 
+// Android 12/S (implies kver < 5.15, has no mainline netd bpf programs) -> true
+// Android 13/T .. 15/V has mainline netd bpf programs, but need 5.15+ functionality -> kver < 5.15
+// Android 16+ (Baklava+) relies on netd.te sepolicy -> false
+static inline bool shouldUseSocketBroker() {
+    static const bool lacks_sepolicy = android_get_device_api_level() < 36;
+    static const bool has_netd_bind_magic = bpf::isAtLeastKernelVersion(5, 15);  // 5.15+ implies T+
+    return lacks_sepolicy && !has_netd_bind_magic;
+}
+
 DnsProxy::DnsProxy(DnsMarkCallback&& dnsMarkCallback, NameServersCallback&& nameServersCallback)
-    : mServer(proxy_server_new(std::make_unique<DnsMarkCallback>(dnsMarkCallback),
-                               std::make_unique<NameServersCallback>(nameServersCallback))) {}
+    : mServer(ffi_proxy_server_new(std::make_unique<DnsMarkCallback>(dnsMarkCallback),
+                                   std::make_unique<NameServersCallback>(nameServersCallback),
+                                   shouldUseSocketBroker() )) {}
 
 // Default constructor depending on DnsResolver global variables.
 DnsProxy::DnsProxy()
     : DnsProxy(makeDnsMarkCallback(android::net::gResNetdCallbacks),
                makeNameServersCallback(*android::net::gDnsResolv)) {}
 
-void DnsProxy::configureDnsProxy(uint32_t upstreamNetId, uint32_t uid, uint32_t downstreamIfIndex,
-                                 uint16_t downstreamPort) {
-    mServer->configure_dns_proxy_ffi(upstreamNetId, uid, downstreamIfIndex, downstreamPort);
+int DnsProxy::configureDnsForwarding(uint32_t ifindex, uint32_t netid, uint32_t uid) {
+    return mServer->ffi_configure_forwarding(ifindex, netid, uid);
 }
 
-void DnsProxy::stopDnsProxy(uint32_t downstreamIfIndex, uint16_t downstreamPort) {
-    mServer->stop_dns_proxy_ffi(downstreamIfIndex, downstreamPort);
+int DnsProxy::stopDnsForwarding(uint32_t ifindex) {
+    return mServer->ffi_stop_forwarding(ifindex);
 }
 
 }  // namespace dns_proxy_ffi

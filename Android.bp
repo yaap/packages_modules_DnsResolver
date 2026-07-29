@@ -45,8 +45,7 @@ cc_library_headers {
 
 cc_library_headers {
     name: "dnsproxyd_protocol_headers",
-    sdk_version: "30",
-    min_sdk_version: "30",
+    min_sdk_version: "apex_inherit",
     export_include_dirs: ["include/dnsproxyd_protocol"],
     apex_available: [
         "//apex_available:platform",
@@ -61,10 +60,8 @@ cc_library_static {
     whole_static_libs: [
         "dnsresolver_aidl_interface-" + dnsresolver_aidl_interface_lateststable_version + "-ndk",
     ],
-    apex_available: [
-        "com.android.resolv",
-    ],
-    min_sdk_version: "30",
+    apex_available: ["com.android.tethering"],
+    min_sdk_version: "apex_inherit",
 }
 
 aidl_interface {
@@ -87,14 +84,12 @@ aidl_interface {
                 "com.android.tethering",
                 "com.android.wifi",
             ],
-            min_sdk_version: "30",
+            min_sdk_version: "31",
         },
         ndk: {
             gen_log: true,
-            apex_available: [
-                "com.android.resolv",
-            ],
-            min_sdk_version: "30",
+            apex_available: ["com.android.tethering"],
+            min_sdk_version: "31",
         },
     },
 
@@ -201,7 +196,7 @@ cc_defaults {
     shared_libs: [
         "liblog",
     ],
-    min_sdk_version: "30",
+    min_sdk_version: "apex_inherit",
 }
 
 cc_defaults {
@@ -260,13 +255,12 @@ cc_library {
         ],
         symbol_file: "libnetd_resolv.map.txt",
     },
-    defaults: ["netd_defaults"],
-    generated_headers: [
-        "cxx-bridge-header",
-        "libdns_proxy_cxx_bridge_header",
+    defaults: [
+        "libresolvrs_ffi_defaults",
+        "netd_defaults",
     ],
-    generated_sources: ["libdns_proxy_cxx_bridge_source"],
     srcs: [
+        "addrlabel.cpp",
         "getaddrinfo.cpp",
         "gethnamaddr.cpp",
         "sethostent.cpp",
@@ -297,16 +291,13 @@ cc_library {
         "ResolverEventReporter.cpp",
         "rust/src/dns_proxy/net_context_client.cpp",
     ],
+    stl: "libc++",
     // Link most things statically to minimize our dependence on system ABIs.
-    stl: "libc++_static",
     static_libs: [
         "dnsresolver_aidl_interface-lateststable-ndk",
-        "libbase",
-        "libcutils",
-        "libnetdutils",
+        "libdns_helper",
         "libmodules-utils-build",
         "libprotobuf-cpp-lite",
-        "libresolvrs_ffi",
         "libstatslog_resolv",
         "libsysutils",
         "netd_event_listener_interface-lateststable-ndk",
@@ -323,16 +314,17 @@ cc_library {
     // protocol to logd implemented in the library isn't guaranteed to be
     // stable. See b/151051671
     shared_libs: [
+        "libbase",
         "libbinder_ndk",
         "libcrypto",
+        "libcutils",
         "liblog", //Used by libstatslog_resolv
+        "libnetdutils",
         "libssl",
         "libstatssocket",
     ],
-    runtime_libs: [
-        "libcom.android.tethering.dns_helper",
-    ],
     header_libs: [
+        "bpf_headers",
         "libnetdbinder_utils_headers",
     ],
     export_include_dirs: ["include"],
@@ -351,8 +343,8 @@ cc_library {
     sanitize: {
         cfi: true,
     },
-    apex_available: ["com.android.resolv"],
-    min_sdk_version: "30",
+    apex_available: ["com.android.tethering"],
+    min_sdk_version: "apex_inherit",
 }
 
 cc_library_static {
@@ -365,15 +357,15 @@ cc_library_static {
     srcs: [
         "stats.proto",
     ],
-    apex_available: ["com.android.resolv"],
-    min_sdk_version: "30",
+    apex_available: ["com.android.tethering"],
+    min_sdk_version: "apex_inherit",
 }
 
 genrule {
     name: "statslog_resolv.h",
     tools: ["stats-log-api-gen"],
     cmd: "$(location stats-log-api-gen) --header $(genDir)/statslog_resolv.h --module resolv" +
-        " --namespace android,net,stats --minApiLevel 30",
+        " --namespace android,net,stats --minApiLevel 31",
     out: [
         "statslog_resolv.h",
     ],
@@ -383,7 +375,7 @@ genrule {
     name: "statslog_resolv.cpp",
     tools: ["stats-log-api-gen"],
     cmd: "$(location stats-log-api-gen) --cpp $(genDir)/statslog_resolv.cpp --module resolv" +
-        " --namespace android,net,stats --importHeader statslog_resolv.h --minApiLevel 30",
+        " --namespace android,net,stats --importHeader statslog_resolv.h --minApiLevel 31",
     out: [
         "statslog_resolv.cpp",
     ],
@@ -395,14 +387,12 @@ cc_library_static {
     generated_headers: ["statslog_resolv.h"],
     defaults: ["netd_defaults"],
     export_generated_headers: ["statslog_resolv.h"],
-    static_libs: [
-        "libcutils",
-    ],
     shared_libs: [
+        "libcutils",
         "libstatssocket",
     ],
-    apex_available: ["com.android.resolv"],
-    min_sdk_version: "30",
+    apex_available: ["com.android.tethering"],
+    min_sdk_version: "apex_inherit",
 }
 
 filegroup {
@@ -429,4 +419,3 @@ filegroup {
         "PrivateDnsConfigurationTest.cpp",
     ],
 }
-
